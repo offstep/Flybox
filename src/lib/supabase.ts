@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Database } from './database.types'
 
 // The publishable key is designed for browser use; RLS protects the database.
 // A service-role or secret key must never be added to this file.
@@ -8,7 +9,7 @@ const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey)
 
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabasePublishableKey, {
+  ? createClient<Database>(supabaseUrl, supabasePublishableKey, {
       auth: {
         autoRefreshToken: true,
         persistSession: true,
