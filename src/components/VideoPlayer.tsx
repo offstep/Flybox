@@ -36,15 +36,24 @@ export function VideoPlayer({ sources, titleId, episodeId = null, supabase, onRe
     const position = Math.floor(video.currentTime)
     const duration = Math.floor(video.duration)
     const completed = duration > 0 && position / duration >= 0.92
-    await supabase.from('watch_progress').upsert({
-      user_id: user.id,
-      title_id: titleId,
-      episode_id: episodeId,
+    const payload = {
       position_seconds: position,
       duration_seconds: duration,
       completed,
       updated_at: new Date().toISOString(),
-    } as never, { onConflict: 'user_id,title_id,episode_id' })
+    } as never
+    let lookup = supabase.from('watch_progress').select('id')
+      .eq('user_id', user.id).eq('title_id', titleId)
+    lookup = episodeId ? lookup.eq('episode_id', episodeId) : lookup.is('episode_id', null)
+    const existing = await lookup.maybeSingle()
+    if (existing.data?.id) {
+      await supabase.from('watch_progress').update(payload).eq('id', existing.data.id)
+    } else {
+      await supabase.from('watch_progress').insert({
+        user_id: user.id, title_id: titleId, episode_id: episodeId,
+        position_seconds: position, duration_seconds: duration, completed,
+      } as never)
+    }
   }, [episodeId, supabase, titleId])
 
   useEffect(() => {
@@ -75,6 +84,19 @@ export function VideoPlayer({ sources, titleId, episodeId = null, supabase, onRe
       hlsRef.current = null
     }
   }, [active])
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      const { data } = await supabase.auth.getUser()
+      if (!data.user || cancelled) return
+      const history = supabase as unknown as { from: (table: string) => { insert: (value: unknown) => Promise<unknown> } }
+      await history.from('watch_history').insert({
+        user_id: data.user.id, title_id: titleId, episode_id: episodeId,
+      })
+    })()
+    return () => { cancelled = true }
+  }, [episodeId, supabase, titleId])
 
   useEffect(() => {
     const video = videoRef.current
